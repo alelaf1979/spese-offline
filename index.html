@@ -100,6 +100,7 @@ const saveItems=()=>LS.set('items',ITEMS);
 {const lim=Date.now()-30*864e5;const n=ITEMS.length;ITEMS=ITEMS.filter(x=>!x.sent||x.sent>lim);if(ITEMS.length!==n)saveItems()}
 const isAle=()=>ME==='Ale';
 const b64e=s=>btoa(unescape(encodeURIComponent(s)));const b64d=s=>decodeURIComponent(escape(atob(s)));
+const hexE=s=>Array.from(new TextEncoder().encode(s),b=>b.toString(16).padStart(2,'0')).join(''),hexD=h=>{h=h.toLowerCase().replace(/[^0-9a-f]/g,'');const u=new Uint8Array(h.length>>1);for(let i=0;i<u.length;i++)u[i]=parseInt(h.substr(i*2,2),16);return new TextDecoder().decode(u)};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8)+(ME==='Ale'?'a':'b');
 
 /* ---- schermata principale ---- */
@@ -115,8 +116,8 @@ function render(){
   ${pend.length?`<button class="btn" data-act="sync">Sincronizza (copia le spese)</button><p class="note">Quando torna la rete: premi Sincronizza, apri Conti di casa su Claude, tocca "Importa spese" e incolla.</p>`:''}</div>`;
   if(codeOut)h+=`<div class="sec"><h2>Codice copiato</h2><p class="note">Se l'incolla non funziona, seleziona tutto il testo qui sotto e copialo a mano.</p><textarea class="t" id="codeout" rows="4" readonly>${esc(codeOut)}</textarea></div>`;
   if(sent.length)h+=`<div class="sec"><h2>Già inviate (ultimi 30 giorni)</h2>${sent.slice(0,15).map(rowHTML).join('')}<button class="btn alt" data-act="resync">Copia di nuovo tutte le inviate</button><p class="note">Reimportarle non crea doppioni.</p></div>`;
-  h+=`<div class="sec"><h2>Elenchi di luoghi ed etichette</h2><p class="note">${EL.at?`Aggiornati il ${esc(new Date(EL.at).toLocaleDateString('it-IT'))}: ${EL.luoghi.length} luoghi, ${EL.etichette.length} etichette.`:'Non ancora caricati.'} Per aggiornarli: in Conti di casa tocca "Prepara elenchi", poi incolla qui il codice.</p><textarea class="t" id="elin" rows="2" placeholder="Incolla qui il codice degli elenchi"></textarea><button class="btn alt" data-act="elenchi">Aggiorna elenchi</button></div>`;
-  h+=`<p class="note" style="text-align:center;margin-top:18px">Versione 1 · <button style="border:0;background:none;color:var(--blue);padding:8px" data-act="cambia">Cambia utente del telefono</button></p>`;
+  h+=`<div class="sec"><h2>Elenchi di luoghi ed etichette</h2><p class="note">${EL.at?`Aggiornati il ${esc(new Date(EL.at).toLocaleDateString('it-IT'))}: ${EL.luoghi.length} luoghi, ${EL.etichette.length} etichette.`:'Non ancora caricati.'} Per aggiornarli: in Conti di casa tocca "Prepara elenchi", poi incolla qui il codice.</p><textarea class="t" id="elin" rows="2" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Incolla qui il codice degli elenchi"></textarea><button class="btn alt" data-act="elenchi">Aggiorna elenchi</button></div>`;
+  h+=`<p class="note" style="text-align:center;margin-top:18px">Versione 2 · <button style="border:0;background:none;color:var(--blue);padding:8px" data-act="cambia">Cambia utente del telefono</button></p>`;
   app.innerHTML=h;
 }
 function rowHTML(x){const sub=(x.ss||[x.s]).join(' · ');return `<div class="row"><span class="l"><b style="white-space:normal">${esc(sub)}</b>${x.x?' <span class="pill">P.EXT</span>':''}<small>${esc(x.c)} · ${esc(fmtShort(x.d))}${x.l?' · '+esc(x.l):''}${isAle()?(x.w==='A'?' · portafoglio Ale':' · Spese'):''}${x.sent?' · <span class="ok">inviata</span>':''}</small></span><b>${eur(x.a)}</b>${x.sent?'':`<button class="chip" data-edit="${esc(x.id)}" aria-label="Modifica">Modifica</button>`}</div>`}
@@ -124,7 +125,7 @@ function rowHTML(x){const sub=(x.ss||[x.s]).join(' · ');return `<div class="row
 /* ---- sincronizzazione ---- */
 async function copyCode(list){
   const clean=list.map(({sent,...r})=>r);
-  const code='CDC1:'+b64e(JSON.stringify({v:1,by:ME,at:Date.now(),items:clean}));
+  const code='CDC2:'+hexE(JSON.stringify({v:1,by:ME,at:Date.now(),items:clean}));
   codeOut=code;let ok=false;
   try{await navigator.clipboard.writeText(code);ok=true}catch(e){}
   return ok;
@@ -193,7 +194,7 @@ document.addEventListener('click',async ev=>{
   if(ds.act==='add'){openForm(null);return}
   if(ds.edit){const x=ITEMS.find(i=>i.id===ds.edit);if(x)openForm(x);return}
   if(ds.act==='sync'||ds.act==='resync'){const list=ITEMS.filter(x=>ds.act==='sync'?!x.sent:!!x.sent);const ok=await copyCode(list);if(ds.act==='sync'){const now=Date.now();for(const x of ITEMS)if(!x.sent)x.sent=now;saveItems()}render();toast(ok?'Copiato: ora incollalo in Conti di casa':'Copia il codice dal riquadro');if(!ok){const c=$('#codeout');c&&c.select()}return}
-  if(ds.act==='elenchi'){const v=($('#elin').value||'').trim();try{if(!v.startsWith('CDCL1:'))throw 0;const j=JSON.parse(b64d(v.slice(6)));if(!Array.isArray(j.luoghi))throw 0;EL={luoghi:j.luoghi,etichette:j.etichette||[],shop:j.shop||{},subs:j.subs||[],at:Date.now()};LS.set('elenchi',EL);toast('Elenchi aggiornati');render()}catch(e){toast('Codice non valido: copialo di nuovo da Conti di casa')}return}
+  if(ds.act==='elenchi'){const v=($('#elin').value||'').replace(/\s+/g,'');try{let j;if(/^cdcl2:/i.test(v))j=JSON.parse(hexD(v.slice(6)));else if(v.startsWith('CDCL1:'))j=JSON.parse(b64d(v.slice(6)));else throw 0;if(!Array.isArray(j.luoghi))throw 0;EL={luoghi:j.luoghi,etichette:j.etichette||[],shop:j.shop||{},subs:j.subs||[],at:Date.now()};LS.set('elenchi',EL);toast('Elenchi aggiornati');render()}catch(e){toast('Codice non valido: copialo di nuovo da Conti di casa')}return}
   if(!F)return;
   if(ds.sugtag==null)sync();else{const i=$('#f-tag');if(i)i.value=''}
   if(ds.act==='close'){closeForm();return}
